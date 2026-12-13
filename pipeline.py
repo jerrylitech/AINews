@@ -8,7 +8,7 @@ Run:
 
 from __future__ import annotations
 
-from host_track import compose_with_fallback
+from host_track import compose_host_track, compose_with_fallback
 
 import argparse
 import asyncio
@@ -1016,9 +1016,18 @@ def main() -> None:
     parser.add_argument("--privacy", default="public", choices=["private", "unlisted", "public"])
     parser.add_argument("--target-seconds", type=int, default=180)
     parser.add_argument("--host-video", type=Path, default=None)
+    parser.add_argument("--host-manifest", type=Path, default=None)
     args = parser.parse_args()
     os.environ.setdefault("DAILY_NEWS_UPLOAD", "0")
 
+    host_manifest: dict[str, Path] = {}
+    if args.host_manifest is not None and args.host_manifest.is_file():
+        raw_manifest = json.loads(args.host_manifest.read_text(encoding="utf-8"))
+        base = args.host_manifest.parent
+        host_manifest = {
+            str(stem): (base / str(path)).resolve()
+            for stem, path in raw_manifest.items()
+        }
     out = (args.out or (OUTPUT_ROOT / args.date)).expanduser()
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
@@ -1136,6 +1145,12 @@ def main() -> None:
     for stem, _section, audio, subtitle, slide in slides:
         segment = work / f"{stem}.mp4"
         build_segment(slide, audio, segment)
+        host_path = host_manifest.get(stem)
+        if host_path is not None and host_path.is_file():
+            hosted_segment = work / f"{stem}-hosted.mp4"
+            if compose_host_track(segment, host_path, hosted_segment):
+                segment = hosted_segment
+                print(f"  host: {stem}")
         segments.append(segment)
         if subtitle.exists():
             srt_parts.append((subtitle, offset))
