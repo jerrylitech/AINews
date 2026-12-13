@@ -8,6 +8,8 @@ Run:
 
 from __future__ import annotations
 
+from host_track import compose_with_fallback
+
 import argparse
 import asyncio
 import html
@@ -1013,6 +1015,7 @@ def main() -> None:
     parser.add_argument("--no-upload", action="store_true")
     parser.add_argument("--privacy", default="public", choices=["private", "unlisted", "public"])
     parser.add_argument("--target-seconds", type=int, default=180)
+    parser.add_argument("--host-video", type=Path, default=None)
     args = parser.parse_args()
     os.environ.setdefault("DAILY_NEWS_UPLOAD", "0")
 
@@ -1150,6 +1153,13 @@ def main() -> None:
         print(f"[subs] burn failed, keeping raw video: {exc}")
         shutil.copyfile(merged, final)
     print(f"[video] {final} ({duration(final):.1f}s)")
+    if args.host_video is not None:
+        hosted = out / f"AI-Breakfast-{args.date}-hosted.mp4"
+        if compose_with_fallback(final, args.host_video, hosted):
+            final = hosted
+            print(f"[host] {final}")
+        else:
+            print("[host] host composition unavailable; keeping no-host master")
 
     description_lines = [
         f"{data['episode_title']}",
